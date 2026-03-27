@@ -38,7 +38,7 @@ def load_models(total_nodes):
     lightgcn = LightGCN_PyG(total_nodes, embedding_dim=64, n_layers=3).to(DEVICE)
     generator = PyG_CounterfactualGenerator(emb_dim=64).to(DEVICE)
     
-    lightgcn.load_state_dict(torch.load("models/lgcn_v1.pth", map_location=DEVICE, weights_only=True))
+    lightgcn.load_state_dict(torch.load("models/lgcn_v2.pth", map_location=DEVICE, weights_only=True))
     generator.load_state_dict(torch.load("models/gen_v1_tuned.pth", map_location=DEVICE, weights_only=True))
     
     lightgcn.eval()
@@ -104,7 +104,7 @@ def run_explainer(user_idx, target_idx, comp_idx, threshold=0.7):
 # ==========================================
 # 3. STREAMLIT UI LAYOUT
 # ==========================================
-st.title("🎬 LightGCN Counterfactual Explainer")
+st.title("LightGCN Counterfactual Explainer")
 st.markdown("Interactive inference dashboard demonstrating graph over-smoothing and counterfactual vulnerabilities.")
 
 # --- SIDEBAR ---
@@ -122,17 +122,18 @@ with col1:
     st.header(f"History (User {selected_user_id})")
     st.markdown(f"*Total Movies Rated: {len(history_titles)}*")
     history_df = pd.DataFrame({"Watched Movies": history_titles})
-    st.dataframe(history_df, use_container_width=True, height=300)
+    st.dataframe(history_df, width="stretch", height=300)
 
 with col2:
     st.header("Top Recommendations")
+    st.markdown("*Based on global masking of history*")
     rec_titles = [movie_dict.get(int(engine.item_decoder[i]), f"Unknown ID {i}") for i in top_10_indices]
     rec_df = pd.DataFrame({"Rank": range(1, 11), "Recommended Movie": rec_titles}).set_index("Rank")
-    st.dataframe(rec_df, use_container_width=True, height=300)
+    st.dataframe(rec_df, width="stretch", height=300)
 
 # --- EXPLAINER DASHBOARD ---
 st.divider()
-st.header("🧠 The Explainer Engine")
+st.header("The Explainer Engine")
 st.markdown("Select the #1 Recommendation to see the structural anchors required to shift the prediction to the #2 alternative.") 
 
 if st.button("Generate Counterfactual Explanation"):

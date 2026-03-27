@@ -17,15 +17,15 @@ $PYTHON -m pip --version
 
 echo
 echo "=== Creating virtual environment ==="
-if [ ! -d ".env" ]; then
-    $PYTHON -m venv .env
+if [ ! -d ".venv" ]; then
+    $PYTHON -m venv .venv
 else
-    echo ".env already exists"
+    echo ".venv already exists"
 fi
 
 echo
 echo "=== Activating virtual environment ==="
-source .env/bin/activate
+source .venv/bin/activate
 
 echo
 echo "=== Installing base dependencies ==="

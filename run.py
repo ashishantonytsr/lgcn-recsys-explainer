@@ -2,7 +2,7 @@ import platform
 import subprocess
 
 system = platform.system()
-print(system)
+# print(system)
 
 if system == "Windows":
     subprocess.run(["cmd", "/c", "run.bat"], check=True)
