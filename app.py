@@ -1,36 +1,48 @@
-import streamlit as st
 import pandas as pd
 import torch
+from models import LightGCN_PyG, PyG_CounterfactualGenerator, ScalableDataEngine
 from torch_geometric.utils import k_hop_subgraph
-from models import ScalableDataEngine, LightGCN_PyG, PyG_CounterfactualGenerator
+
+import streamlit as st
 
 # ==========================================
 # 1. CORE CONFIGURATION & CACHING
 # ==========================================
 st.set_page_config(page_title="LightGCN Explainer", layout="wide")
 DEVICE = torch.device('cpu') # Enforce CPU for local web stability
+MOVIE_DATA_PATH = "data/movies.csv"
+RATINGS_DATA_PATH = "data/ratings.csv"
 
 @st.cache_data
 def load_data():
     """Loads and processes CSV data, applying integer casting and global masks."""
     # 1. Load Data
-    ratings_df = pd.read_csv("data/ratings.csv")
+    ratings_df = pd.read_csv(RATINGS_DATA_PATH)
     ratings_df.columns = ['UserID', 'MovieID', 'Rating', 'Timestamp']
-    
-    movies_df = pd.read_csv("data/movies.csv")
+
+    movies_df = pd.read_csv(MOVIE_DATA_PATH)
     movies_df.columns = ['MovieID', 'Title', 'Genres']
     movies_df['MovieID'] = movies_df['MovieID'].astype(int)
     movie_dict = movies_df.set_index('MovieID')['Title'].to_dict()
-    
+    genre_dict = movies_df.set_index("MovieID")["Genres"].to_dict()
+
     # 2. Initialize Engine to build exact PyG graph
     engine = ScalableDataEngine()
-    pyg_data = engine.generate_pyg_data(file_path="data/ratings.csv").to(DEVICE)
-    
+    pyg_data = engine.generate_pyg_data(file_path=RATINGS_DATA_PATH).to(DEVICE)
+
     # Reconstruct mappings
     user_mapping = {v: k for k, v in engine.user_decoder.items()}
     item_mapping = {v: k for k, v in engine.item_decoder.items()}
-    
-    return engine, pyg_data, ratings_df, movie_dict, user_mapping, item_mapping
+
+    return (
+        engine,
+        pyg_data,
+        ratings_df,
+        movie_dict,
+        genre_dict,
+        user_mapping,
+        item_mapping,
+    )
 
 @st.cache_resource
 def load_models(total_nodes):
@@ -47,7 +59,9 @@ def load_models(total_nodes):
 
 # Boot Sequence
 with st.spinner("Initializing Graph Data & Models..."):
-    engine, pyg_data, ratings_df, movie_dict, user_mapping, item_mapping = load_data()
+    engine, pyg_data, ratings_df, movie_dict, genre_dict, user_mapping, item_mapping = (
+        load_data()
+    )
     lightgcn, generator = load_models(engine.total_nodes)
 
 # ==========================================
@@ -55,7 +69,11 @@ with st.spinner("Initializing Graph Data & Models..."):
 # ==========================================
 def get_user_history(target_user):
     """Fetches full global history for a user."""
-    global_seen_raw = ratings_df[ratings_df['UserID'] == target_user]['MovieID'].tolist()
+    global_seen_raw = (
+        ratings_df[ratings_df["UserID"] == target_user]
+        .sort_values(by="Rating", ascending=False)["MovieID"]
+        .tolist()
+    )
     global_seen_indices = [item_mapping[m] for m in global_seen_raw if m in item_mapping]
     seen_titles = [movie_dict.get(int(m), f"Unknown ID {m}") for m in global_seen_raw]
     return global_seen_raw, global_seen_indices, seen_titles
@@ -121,6 +139,7 @@ col1, col2 = st.columns(2)
 with col1:
     st.header(f"History (User {selected_user_id})")
     st.markdown(f"*Total Movies Rated: {len(history_titles)}*")
+    history_genres = [genre_dict.get(int(m), "-") for m in raw_history]
     history_df = pd.DataFrame({"Watched Movies": history_titles})
     st.dataframe(history_df, width="stretch", height=300)
 
@@ -128,6 +147,9 @@ with col2:
     st.header("Top Recommendations")
     st.markdown("*Based on global masking of history*")
     rec_titles = [movie_dict.get(int(engine.item_decoder[i]), f"Unknown ID {i}") for i in top_10_indices]
+    rec_genres = [
+        genre_dict.get(int(engine.item_decoder[i]), "-") for i in top_10_indices
+    ]
     rec_df = pd.DataFrame({"Rank": range(1, 11), "Recommended Movie": rec_titles}).set_index("Rank")
     st.dataframe(rec_df, width="stretch", height=300)
 
